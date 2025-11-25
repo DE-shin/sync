@@ -1,66 +1,44 @@
-import os
+import time
+from dataclasses import dataclass
+from typing import Any, Dict, Optional
 import pandas as pd
-from pathlib import Path
 
 
-# import xlwings as xw # 실제 구현 시 주석 해제
+# 결과 반환용 클래스 (성공 여부, 메시지, 데이터)
+@dataclass
+class ServiceResult:
+    success: bool
+    message: str = ""
+    data: Any = None
+
 
 class MobisModel:
     """
-    비즈니스 로직을 담당하는 클래스입니다.
-    Return Type Convention: (is_success: bool, result: Any | error_message: str)
+    순수 비즈니스 로직 (UI 요소 없음)
     """
 
-    def check_folder_path(self, folder_path: str) -> tuple[bool, str]:
-        """
-        폴더 내 필수 파일/폴더 존재 여부 확인
-        """
-        path = Path(folder_path)
-        required_items = [
-            "MOBIS_Library.xlsx",
-            "Capacitors",
-            "Inductors"
-        ]
+    def check_folder_path(self, path: str) -> ServiceResult:
+        # TODO: 폴더 내 MOBIS_Library.xlsx, Capacitors, Inductors 존재 여부 확인
+        # time.sleep(1) # 로딩 테스트용
 
-        # TODO: 실제 파일 검사 로직 구현
-        # missing_items = [item for item in required_items if not (path / item).exists()]
-        # if missing_items:
-        #     return False, f"다음 항목이 누락되었습니다:\n{', '.join(missing_items)}"
+        # 예시 로직
+        # if not valid:
+        #     return ServiceResult(False, "필수 파일이 누락되었습니다: MOBIS_Library.xlsx")
 
-        # Mock Logic for Demo
-        print(f"Checking folder: {folder_path}")
-        if "error" in folder_path.lower():  # 테스트용 에러 트리거
-            return False, "폴더 구조가 유효하지 않습니다. (테스트용 에러)"
+        return ServiceResult(True, "폴더 검증 완료", data=path)
 
-        return True, "폴더 확인 완료"
+    def read_excel(self, path: str) -> ServiceResult:
+        # TODO: xlwings로 엑셀 읽어서 dict[str, pd.DataFrame] 형태로 변환
+        # time.sleep(2) # 로딩 테스트용
 
-    def read_excel(self, excel_path: str) -> tuple[bool, dict | str]:
-        """
-        xlwings로 엑셀 읽어서 dict{시트명: df} 변환
-        """
-        # TODO: xlwings 및 pandas 로직 구현
-        # try:
-        #     app = xw.App(visible=False)
-        #     wb = app.books.open(excel_path)
-        #     ... 로직 ...
-        #     return True, dfs
-        # except Exception as e:
-        #     return False, f"엑셀 읽기 실패: {str(e)}"
+        # dfs = ...
+        return ServiceResult(True, "엑셀 읽기 완료", data={})  # data에 dfs 넣기
 
-        # Mock Logic
-        print(f"Reading Excel: {excel_path}")
-        dummy_dfs = {"Capacitors": pd.DataFrame(), "Inductors": pd.DataFrame()}
-        return True, dummy_dfs
+    def check_mobis_db(self, dfs: Dict[str, pd.DataFrame]) -> ServiceResult:
+        # TODO: 시트 이름, 헤더 확인 및 실제 s2p 파일 존재 여부 검증
+        # time.sleep(1) # 로딩 테스트용
 
-    def check_MOBIS_DB(self, dfs: dict, folder_path: str) -> tuple[bool, str]:
-        """
-        시트 개수, 헤더, s2p 파일 실제 존재 여부 확인
-        """
-        # TODO: 데이터 검증 로직 구현
-        # 1. 시트 이름 확인 (Capacitors, Inductors 만 있어야 함)
-        # 2. 각 DF 헤더 확인
-        # 3. 'Mobis_P/N' 열의 .s2p 파일이 folder_path 내에 있는지 확인
+        # if error:
+        #    return ServiceResult(False, "Capacitors 시트의 헤더가 올바르지 않습니다.")
 
-        # Mock Logic
-        print("Checking DB Integrity...")
-        return True, "DB 무결성 확인 완료"
+        return ServiceResult(True, "DB 무결성 검사 완료")

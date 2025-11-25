@@ -1,67 +1,63 @@
 import flet as ft
 from model import MobisModel
-import asyncio
 
 
-class MobisViewModel:
-    def __init__(self, page: ft.Page):
-        self.page = page
+class MainViewModel:
+    def __init__(self):
         self.model = MobisModel()
+        # View의 콜백 함수들을 저장할 변수
+        self.set_loading: callable = None
+        self.show_error: callable = None
+        self.show_success: callable = None
+        self.update_status: callable = None
+        self.selected_path: str = None
 
-        # View의 상태를 제어하기 위한 콜백 함수들 (View에서 주입받음)
-        self.set_loading_state = None
-        self.show_error_dialog = None
-        self.update_status_text = None
+    def bind(self, set_loading, show_error, show_success, update_status):
+        """View의 함수들을 VM에 연결"""
+        self.set_loading = set_loading
+        self.show_error = show_error
+        self.show_success = show_success
+        self.update_status = update_status
 
-    async def process_selected_folder(self, folder_path: str):
+    def process_folder_selection(self, path: str):
         """
-        전체 로직 흐름을 제어하는 메인 함수
-        1. 폴더 확인 -> 2. 엑셀 읽기 -> 3. DB 검증
+        전체 로직 흐름 제어:
+        폴더체크 -> 엑셀읽기 -> DB체크 순차 실행
         """
-        if not folder_path:
+        if not path:
             return
 
-        # 1. 로딩 시작 (폴더 확인 중)
-        self.set_loading_state(True, "폴더 구조 확인 중...")
+        self.selected_path = path
+        self.set_loading(True, "폴더 무결성 확인 중...")
 
-        # UI 렌더링을 위해 잠시 대기 (Flet 특성상 필요할 수 있음)
-        await asyncio.sleep(0.5)
+        try:
+            # 1. 폴더 검사
+            res_folder = self.model.check_folder_path(path)
+            if not res_folder.success:
+                self.set_loading(False)
+                self.show_error("폴더 오류", res_folder.message)
+                return
 
-        # [Step 1] 폴더 경로 체크
-        success, msg = self.model.check_folder_path(folder_path)
-        if not success:
-            self.set_loading_state(False)
-            self.show_error_dialog("폴더 오류", msg)
-            return
+            # 2. 엑셀 읽기
+            self.update_status("MOBIS 라이브러리 읽는 중...")
+            res_excel = self.model.read_excel(path)
+            if not res_excel.success:
+                self.set_loading(False)
+                self.show_error("엑셀 오류", res_excel.message)
+                return
 
-        # 2. 로딩 상태 변경 (엑셀 읽는 중)
-        self.update_status_text("MOBIS Library 읽는 중...")
-        await asyncio.sleep(0.5)  # 연출용 딜레이
+            # 3. DB 내용 검사
+            self.update_status("DB 데이터 검증 중...")
+            res_db = self.model.check_mobis_db(res_excel.data)
+            if not res_db.success:
+                self.set_loading(False)
+                self.show_error("데이터 오류", res_db.message)
+                return
 
-        # [Step 2] 엑셀 읽기
-        excel_path = f"{folder_path}/MOBIS_Library.xlsx"
-        success, result = self.model.read_excel(excel_path)
+            # 모든 과정 성공
+            self.set_loading(False)
+            self.show_success("성공", "모든 검사가 완료되었습니다. DB가 정상입니다.")
 
-        if not success:
-            self.set_loading_state(False)
-            self.show_error_dialog("엑셀 로드 오류", result)  # result에 에러메시지가 들어있음
-            return
-
-        dfs = result  # 성공 시 result는 dfs 딕셔너리
-
-        # 3. 로딩 상태 변경 (DB 검증 중)
-        self.update_status_text("DB 무결성 검증 중...")
-        await asyncio.sleep(0.5)
-
-        # [Step 3] DB 데이터 검증
-        success, msg = self.model.check_MOBIS_DB(dfs, folder_path)
-
-        if not success:
-            self.set_loading_state(False)
-            self.show_error_dialog("DB 검증 오류", msg)
-            return
-
-        # 모든 과정 성공
-        self.set_loading_state(False)
-        self.page.snack_bar = ft.SnackBar(ft.Text("모든 검증이 완료되었습니다!"), open=True)
-        self.page.update()
+        except Exception as e:
+            self.set_loading(False)
+            self.show_error("치명적 오류", str(e))

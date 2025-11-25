@@ -1,52 +1,58 @@
 import flet as ft
-from viewmodel import MobisViewModel
+from viewmodel import MainViewModel
 
 
-class MobisView(ft.UserControl):
-    def __init__(self, page: ft.Page):
+class MainView(ft.Column):
+    def __init__(self, page: ft.Page, view_model: MainViewModel):
         super().__init__()
         self.page = page
-        self.view_model = MobisViewModel(page)
+        self.vm = view_model
+        self.expand = True
 
-        # ViewModel에 UI 제어 함수 연결
-        self.view_model.set_loading_state = self.set_loading
-        self.view_model.show_error_dialog = self.show_error
-        self.view_model.update_status_text = self.update_loading_text
+        # VM에 UI 제어 함수들 연결 (Binding)
+        self.vm.bind(
+            set_loading=self.set_loading_state,
+            show_error=self.show_error_dialog,
+            show_success=self.show_success_dialog,
+            update_status=self.update_loading_text
+        )
 
-        # File Picker 설정
+        # --- UI Components ---
+
+        # 1. File Picker (화면에 보이지 않음, 기능만 존재)
         self.file_picker = ft.FilePicker(on_result=self.on_folder_result)
         self.page.overlay.append(self.file_picker)
 
-    def build(self):
-        # 1. 메인 콘텐츠 (중앙 아이콘, 버튼)
-        self.icon_image = ft.Icon(ft.icons.STORAGE_ROUNDED, size=80, color=ft.colors.BLUE_GREY_400)
-        self.status_label = ft.Text("MOBIS DB Manager", size=24, weight=ft.FontWeight.BOLD)
+        # 2. Main Content (중앙 정렬)
+        self.status_text = ft.Text("폴더를 선택해주세요", size=16, color=ft.colors.GREY_500)
 
-        self.select_btn = ft.ElevatedButton(
-            "폴더 선택 (DB 경로)",
-            icon=ft.icons.FOLDER_OPEN,
-            style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=10), padding=20),
-            on_click=lambda _: self.file_picker.get_directory_path()
-        )
-
-        main_column = ft.Column(
-            [
-                ft.Container(height=20),
-                self.icon_image,
-                ft.Container(height=20),
-                self.status_label,
-                ft.Container(height=40),
-                self.select_btn,
-            ],
-            alignment=ft.MainAxisAlignment.CENTER,
-            horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-        )
-
-        # 2. 로딩 오버레이 (평소에는 hidden)
-        self.loading_text = ft.Text("처리 중...", size=16, color=ft.colors.WHITE)
-        self.loading_container = ft.Container(
+        self.main_content = ft.Container(
             content=ft.Column(
-                [
+                controls=[
+                    ft.Icon(ft.icons.FOLDER_SPECIAL, size=80, color=ft.colors.BLUE_GREY_400),
+                    ft.Text("MOBIS DB Manager", size=24, weight=ft.FontWeight.BOLD),
+                    ft.Container(height=20),  # Spacer
+                    ft.ElevatedButton(
+                        "폴더 선택",
+                        icon=ft.icons.FOLDER_OPEN,
+                        style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=8), padding=20),
+                        on_click=lambda _: self.file_picker.get_directory_path()
+                    ),
+                    ft.Container(height=10),
+                    self.status_text
+                ],
+                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                alignment=ft.MainAxisAlignment.CENTER,
+            ),
+            alignment=ft.alignment.center,
+            expand=True
+        )
+
+        # 3. Loading Overlay (평소엔 숨김, 전체 화면 덮음)
+        self.loading_text = ft.Text("처리 중...", color=ft.colors.WHITE, size=16, weight=ft.FontWeight.BOLD)
+        self.loading_overlay = ft.Container(
+            content=ft.Column(
+                controls=[
                     ft.ProgressRing(width=50, height=50, stroke_width=4, color=ft.colors.WHITE),
                     ft.Container(height=20),
                     self.loading_text
@@ -54,64 +60,57 @@ class MobisView(ft.UserControl):
                 alignment=ft.MainAxisAlignment.CENTER,
                 horizontal_alignment=ft.CrossAxisAlignment.CENTER
             ),
-            bgcolor=ft.colors.with_opacity(0.8, ft.colors.BLACK),  # 반투명 검정 배경
+            bgcolor=ft.colors.with_opacity(0.7, ft.colors.BLACK),  # 반투명 검정 배경
             alignment=ft.alignment.center,
-            visible=False,  # 초기엔 안보임
+            visible=False,  # 기본값 숨김
             expand=True,
         )
 
-        # 3. Stack으로 겹치기 (Layer 1: Main, Layer 2: Loading)
-        return ft.Stack(
-            [
-                ft.Container(content=main_column, alignment=ft.alignment.center, expand=True),
-                self.loading_container
-            ],
-            expand=True
-        )
-
-    # --- Event Handlers & UI Updaters ---
+        # Stack으로 겹치기 (Main 위에 Loading)
+        self.controls = [
+            ft.Stack(
+                controls=[
+                    self.main_content,
+                    self.loading_overlay
+                ],
+                expand=True
+            )
+        ]
 
     def on_folder_result(self, e: ft.FilePickerResultEvent):
-        """폴더 선택 완료 시 호출"""
         if e.path:
-            # ViewModel의 메인 로직 실행 (비동기)
-            self.page.run_task(self.view_model.process_selected_folder, e.path)
+            # VM에게 경로 전달하여 로직 시작
+            self.vm.process_folder_selection(e.path)
 
-    def set_loading(self, is_loading: bool, message: str = ""):
-        """로딩 화면 켜기/끄기"""
-        self.loading_container.visible = is_loading
-        if message:
-            self.loading_text.value = message
-        self.update()
+    # --- VM에서 호출하는 콜백 함수들 ---
 
-    def update_loading_text(self, message: str):
-        """로딩 중 텍스트만 변경"""
-        self.loading_text.value = message
-        self.update()
+    def set_loading_state(self, is_loading: bool, text: str = "로딩 중..."):
+        self.loading_overlay.visible = is_loading
+        self.loading_text.value = text
+        self.page.update()
 
-    def show_error(self, title: str, message: str):
-        """임팩트 있는 에러 팝업 표시"""
+    def update_loading_text(self, text: str):
+        self.loading_text.value = text
+        self.loading_overlay.update()
 
-        def close_dlg(e):
-            self.dlg.open = False
-            self.page.update()
-
-        self.dlg = ft.AlertDialog(
-            modal=True,
-            title=ft.Text(title, color=ft.colors.RED_ACCENT, weight=ft.FontWeight.BOLD),
-            content=ft.Row(
-                [
-                    ft.Icon(ft.icons.WARNING_AMBER_ROUNDED, color=ft.colors.RED, size=40),
-                    ft.Container(width=10),
-                    ft.Text(message, expand=True, size=16),
-                ],
-                vertical_alignment=ft.CrossAxisAlignment.START
-            ),
+    def show_error_dialog(self, title: str, message: str):
+        # 세련된 AlertDialog (SnackBar 대신 사용)
+        dlg = ft.AlertDialog(
+            title=ft.Text(title, color=ft.colors.RED),
+            content=ft.Text(message),
             actions=[
-                ft.TextButton("확인", on_click=close_dlg),
+                ft.TextButton("확인", on_click=lambda e: self.page.close(dlg))
             ],
             actions_alignment=ft.MainAxisAlignment.END,
         )
-        self.page.dialog = self.dlg
-        self.dlg.open = True
-        self.page.update()
+        self.page.open(dlg)
+
+    def show_success_dialog(self, title: str, message: str):
+        dlg = ft.AlertDialog(
+            title=ft.Text(title, color=ft.colors.GREEN),
+            content=ft.Text(message),
+            actions=[
+                ft.TextButton("확인", on_click=lambda e: self.page.close(dlg))
+            ],
+        )
+        self.page.open(dlg)
